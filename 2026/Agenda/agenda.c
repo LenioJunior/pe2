@@ -12,6 +12,7 @@ typedef struct
 
 void listar(Pessoa *pessoa, int quantidade);
 void listarPessoa(Pessoa *pessoa);
+void lerValorNumerico(int *numero);
 
 void lerDados(Pessoa *pessoa)
 {
@@ -26,73 +27,183 @@ int isListaVazia(int quantidade)
     return quantidade == 0;
 }
 
-Pessoa *lerArquivo(int *quantidade)
+Pessoa *lerArquivo(int *quantidade, int *id)
 {
-    char nomeArquivo[] = "agenda.txt";
-    FILE *arquivo = fopen(nomeArquivo, "r");
+    // FILE *create = fopen("agenda.txt", "a");
 
-    if (!arquivo)
+    // if (create != NULL)
+    // {
+    //     fclose(create);
+    // }
+
+    FILE *arquivo = fopen("agenda.txt", "r");
+    if (arquivo == NULL)
     {
-        char error[200];
-        snprintf(error, sizeof(error), "Não foi possível ler o arquivo '%s'.\n", nomeArquivo);
-        perror(error);
-        exit(1);
+        fprintf(stderr, "Erro num: %d. Mensagem: %s\n", errno, strerror(errno));
+        return NULL;
     }
 
-    int numRegistros = 100;
-    char linha[256];
+    int tamanho = 0;
+    Pessoa buffer;
 
-    Pessoa *agenda = malloc(numRegistros * sizeof(Pessoa));
-    Pessoa *toLoop = agenda;
-
-    while (*quantidade < numRegistros && fgets(linha, sizeof(linha), arquivo) != NULL)
+    while (fread(&buffer, sizeof(Pessoa), 1, arquivo) > 0)
     {
-        int lidos = sscanf(linha, "%d,%d,%49[^\n]", &toLoop->id, &toLoop->idade, toLoop->nome);
-        if (lidos != 3)
+        if (buffer.id > -1)
         {
-            printf("Erro ao ler a linha '%d' do arquivo!\n", (*quantidade) + 1);
+            if (buffer.id > *id)
+            {
+                *id = buffer.id;
+            }
+
+            tamanho++;
         }
-        toLoop++;
-        (*quantidade)++;
+    }
+
+    if (tamanho == 0)
+    {
+        return NULL;
+    }
+
+    rewind(arquivo);
+
+    Pessoa *novaAgenda = malloc(tamanho * sizeof(Pessoa));
+    Pessoa *toRead = novaAgenda;
+
+    while (*quantidade < tamanho && fread(&buffer, sizeof(Pessoa), 1, arquivo) > 0)
+    {
+        if (buffer.id > -1)
+        {
+            *toRead = buffer;
+            toRead++;
+            (*quantidade)++;
+        }
     }
 
     fclose(arquivo);
 
-    if (*quantidade > 0)
-    {
-        return realloc(agenda, (*quantidade) * sizeof(Pessoa));
-    }
-    else
+    if (*quantidade == 0)
     {
         return NULL;
     }
+    else
+    {
+        return novaAgenda;
+    }
+}
+
+void insereNoArquivo(Pessoa *agenda, int quantidade)
+{
+    FILE *arquivo = fopen("agenda.txt", "r+");
+    if (arquivo == NULL)
+    {
+        fprintf(stderr, "Erro num: %d. Mensagem: %s\n", errno, strerror(errno));
+        exit(1);
+    }
+
+    if (agenda != NULL)
+    {
+        int posicaoEncontrada = -1;
+        int cont = 0;
+        Pessoa buffer;
+        while (cont < quantidade && fread(&buffer, sizeof(Pessoa), 1, arquivo) > 0)
+        {
+            if (buffer.id == -1)
+            {
+                posicaoEncontrada = cont;
+                break;
+            }
+        }
+
+        agenda = agenda + (quantidade - 1);
+
+        if (posicaoEncontrada > -1)
+        {
+            int offset = posicaoEncontrada * sizeof(Pessoa);
+            fseek(arquivo, offset, SEEK_SET);
+        }
+        else
+        {
+            fseek(arquivo, 0L, SEEK_END);
+        }
+
+        fwrite(agenda, sizeof(Pessoa), 1, arquivo);
+    }
+
+    fclose(arquivo);
+}
+
+void editaPosicaoArquivo(Pessoa *agenda, int indice)
+{
+    FILE *arquivo = fopen("agenda.txt", "r+");
+    if (arquivo == NULL)
+    {
+        fprintf(stderr, "Erro num: %d. Mensagem: %s\n", errno, strerror(errno));
+    }
+
+    if (agenda != NULL)
+    {
+        int offset = indice * sizeof(Pessoa);
+        fseek(arquivo, offset, SEEK_SET);
+        fwrite(agenda + indice, sizeof(Pessoa), 1, arquivo);
+    }
+
+    fclose(arquivo);
+}
+
+void excluirPosicaoArquivo(Pessoa *agenda, int indice)
+{
+    FILE *arquivo = fopen("agenda.txt", "r+");
+    if (arquivo == NULL)
+    {
+        fprintf(stderr, "Erro num: %d. Mensagem: %s\n", errno, strerror(errno));
+    }
+
+    if (agenda != NULL)
+    {
+        agenda = agenda + indice;
+
+        int offset = indice * sizeof(Pessoa);
+        fseek(arquivo, offset, SEEK_SET);
+
+        Pessoa pessoa;
+        fread(&pessoa, sizeof(Pessoa), 1, arquivo);
+        pessoa.id = -1;
+
+        fseek(arquivo, offset, SEEK_SET);
+        fwrite(&pessoa, sizeof(Pessoa), 1, arquivo);
+        // fprintf(arquivo, "%d,%d,%s\n", agenda->id, agenda->idade, agenda->nome);
+    }
+
+    // fprintf(arquivo, "%d,%d,%s\n", agenda->id, agenda->idade, agenda->nome);
+
+    fclose(arquivo);
 }
 
 void gravaArquivo(Pessoa *agenda, int quantidade)
 {
-    char nomeArquivo[] = "agenda.txt";
-    FILE *arquivo = fopen(nomeArquivo, "w");
-    if (!arquivo)
-    {
-        char error[200];
-        snprintf(error, sizeof(error), "Não foi possível gravar no arquivo '%s'.\n", nomeArquivo);
-        perror(error);
-        exit(1);
-    }
+    // // Ao invés de apagar e reescrever tudo, alterar apenas o item que foi modificado.
+    // FILE *arquivo = fopen("agenda.txt", "w");
+    // if (arquivo == NULL)
+    // {
+    //     fprintf(stderr, "Erro num: %d. Mensagem: %s\n", errno, strerror(errno));
+    // }
+    // else
+    // {
+    //     // fseek(arquivo, 0L, indice)
+    //     for (int i = 0; i < quantidade; i++)
+    //     {
+    //         fprintf(arquivo, "%d,%d,%s\n", agenda->id, agenda->idade, agenda->nome);
+    //         agenda++;
+    //     }
 
-    for (int i = 0; i < quantidade; i++)
-    {
-        fprintf(arquivo, "%d,%d,%s\n", agenda->id, agenda->idade, agenda->nome);
-        agenda++;
-    }
-
-    fclose(arquivo);
+    //     fclose(arquivo);
+    // }
 }
 
-void lerValorNumerico(int * numero)
+void lerValorNumerico(int *numero)
 {
     int resultado = scanf("%d", numero);
-    
+
     // Resultado indica quantos %d foram lidos.
     // Se foi lido 0 em resultado, significa que usuário digitou caracteres ao invés de números.
     if (resultado == 0)
@@ -206,12 +317,12 @@ int acoesDeBusca(Pessoa *agenda, int quantidade)
     return posicaoEncontrada;
 }
 
-void editar(Pessoa *agenda, int quantidade)
+void editar(Pessoa *agenda, int quantidade, int *posicaoEncontrada)
 {
-    int posicaoEncontrada = acoesDeBusca(agenda, quantidade);
-    if (posicaoEncontrada != -1)
+    *posicaoEncontrada = acoesDeBusca(agenda, quantidade);
+    if (*posicaoEncontrada != -1)
     {
-        Pessoa *pessoaEncontrada = agenda + posicaoEncontrada;
+        Pessoa *pessoaEncontrada = agenda + *posicaoEncontrada;
         listarPessoa(pessoaEncontrada);
         lerDados(pessoaEncontrada);
         printf("\n--- Pessoa Editada com Sucesso! ---\n");
@@ -242,16 +353,36 @@ Pessoa *moverElementosAposExcluido(Pessoa *agenda, int *quantidade, int posicaoE
     return registrosMovidos;
 }
 
-void excluir(Pessoa *agenda, int *quantidade)
+Pessoa *excluir(Pessoa *agenda, int *quantidade, int *indice)
 {
-    int posicaoEncontrada = acoesDeBusca(agenda, *quantidade);
-    if (posicaoEncontrada != -1)
+    *indice = acoesDeBusca(agenda, *quantidade);
+
+    if (*indice > -1)
     {
-        Pessoa *pessoaEncontrada = agenda + posicaoEncontrada;
-        listarPessoa(pessoaEncontrada);
-        moverElementosAposExcluido(agenda, quantidade, posicaoEncontrada);
-        printf("\n--- Pessoa Excluída com Sucesso! ---\n");
+        Pessoa *mover = agenda + *indice;
+        for (int count = (*indice); count < *quantidade - 1; count++)
+        {
+            *mover = *(mover + 1);
+            mover++;
+        }
+        (*quantidade)--;
+
+        if (*quantidade == 0)
+        {
+            return agenda;
+        }
+
+        Pessoa *paraRealocar = agenda;
+        paraRealocar = realloc(agenda, (*quantidade) * sizeof(Pessoa));
+        if (paraRealocar == NULL)
+        {
+            printf("Não foi possível ajustar o tamanho da agenda!");
+            exit(1);
+        }
+
+        return paraRealocar;
     }
+    return agenda;
 }
 
 void listarPessoa(Pessoa *pessoa)
@@ -290,13 +421,19 @@ void menu()
 
     int quantidade = 0;
     int id = 1;
+    int indice = -1;
 
-    Pessoa *lido = lerArquivo(&quantidade);
+    Pessoa *lido = lerArquivo(&quantidade, &id);
 
     if (lido != NULL)
     {
         agenda = lido;
-        id = (lido + quantidade - 1)->id + 1;
+        id++;
+    }
+
+    if (id == -1)
+    {
+        /* code */
     }
 
     do
@@ -317,17 +454,24 @@ void menu()
             printf("Inserir\n");
             agenda = inserir(agenda, &quantidade, &id);
             printf("Pessoa Inserida com Sucesso!\n");
-            gravaArquivo(agenda, quantidade);
+            insereNoArquivo(agenda, quantidade);
             break;
         case 2:
             printf("Excluir\n");
-            excluir(agenda, &quantidade);
-            gravaArquivo(agenda, quantidade);
+            agenda = excluir(agenda, &quantidade, &indice);
+            if (indice > -1)
+            {
+                excluirPosicaoArquivo(agenda, indice);
+            }
             break;
         case 3:
             printf("Editar\n");
-            editar(agenda, quantidade);
-            gravaArquivo(agenda, quantidade);
+            editar(agenda, quantidade, &indice);
+
+            if (indice > -1)
+            {
+                editaPosicaoArquivo(agenda, indice);
+            }
             break;
         case 4:
             printf("Listar\n");
